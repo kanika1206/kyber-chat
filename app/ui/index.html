@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<!--
+  The chat window. It is only the user interface: it shows what chat_app.py gives it and posts
+  what you type back. All encryption happens in the Python process, never here.
+  Message text is inserted with textContent (never innerHTML), so a message can't inject HTML.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; background: #d1d7db; }
+  .app { display: flex; height: 100vh; max-width: 960px; margin: 0 auto; box-shadow: 0 0 20px rgba(0,0,0,.15); }
+
+  /* left: contacts */
+  aside { width: 280px; display: flex; flex-direction: column; background: #fff; border-right: 1px solid #e9edef; }
+  .me { padding: 14px; background: #f0f2f5; font-weight: 600; }
+  .me small { display: block; font-weight: 400; font-size: 11.5px; color: #667781; margin-top: 3px; }
+  #notice { display: none; margin: 8px; padding: 7px 9px; border-radius: 6px; background: #ffeecd; font-size: 12px; color: #5b5245; }
+  #contacts { flex: 1; overflow-y: auto; }
+  .contact { display: flex; align-items: center; gap: 10px; padding: 11px 14px; cursor: pointer; border-bottom: 1px solid #f0f2f5; }
+  .contact:hover { background: #f5f6f6; }
+  .contact.active { background: #e9edef; }
+  .contact .avatar { position: relative; }
+  .dot { position: absolute; right: 0; bottom: 0; width: 11px; height: 11px; border-radius: 50%; border: 2px solid #fff; background: #25d366; }
+  .contact .who { flex: 1; min-width: 0; }
+  .contact .sub { font-size: 12px; color: #667781; }
+  .badge { background: #25d366; color: #fff; border-radius: 10px; font-size: 11px; padding: 1px 7px; }
+  .empty { padding: 20px 14px; color: #667781; font-size: 13px; }
+
+  /* right: the open conversation */
+  main { flex: 1; display: flex; flex-direction: column; background: #efeae2; min-width: 0; }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: #008069; color: #fff; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: #c8d2d8; color: #fff; flex: none;
+            display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 600; }
+  header .avatar { background: rgba(255,255,255,.25); }
+  header .who { flex: 1; min-width: 0; }
+  .name { font-weight: 600; font-size: 16px; }
+  .status { font-size: 12px; opacity: .85; }
+  .code-btn { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.6);
+              border-radius: 14px; padding: 5px 11px; font-size: 12px; cursor: pointer; }
+  .code-btn:hover { background: rgba(255,255,255,.15); }
+
+  #messages { flex: 1; overflow-y: auto; padding: 14px; }
+  .row { display: flex; margin-bottom: 8px; }
+  .row.mine { justify-content: flex-end; }
+  .bubble { max-width: 78%; padding: 6px 9px 5px; border-radius: 8px; font-size: 14.5px; line-height: 1.35;
+            white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 1px .5px rgba(11,20,26,.13); }
+  .theirs .bubble { background: #fff; border-top-left-radius: 2px; }
+  .mine .bubble { background: #d9fdd3; border-top-right-radius: 2px; }
+  .meta { float: right; margin: 6px 0 -2px 8px; font-size: 11px; color: #667781; }
+  .system { margin: 10px auto; max-width: 88%; text-align: center; background: #ffeecd; color: #5b5245;
+            font-size: 12.5px; padding: 6px 10px; border-radius: 7px; }
+
+  footer { display: flex; gap: 8px; padding: 10px; background: #f0f2f5; }
+  #text { flex: 1; border: none; border-radius: 20px; padding: 11px 15px; font-size: 15px; outline: none; }
+  #send { width: 42px; height: 42px; border: none; border-radius: 50%; background: #00a884;
+          color: #fff; font-size: 17px; cursor: pointer; }
+  #send:hover { background: #017561; }
+  .hidden { visibility: hidden; }
+
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none;
+           align-items: center; justify-content: center; padding: 20px; }
+  .modal.show { display: flex; }
+  .card { background: #fff; border-radius: 10px; padding: 22px; max-width: 360px; text-align: center; }
+  .card h3 { margin: 0 0 6px; font-size: 16px; }
+  .card p { color: #667781; font-size: 13px; margin: 0 0 14px; }
+  .digits { font-family: ui-monospace, Menlo, monospace; font-size: 15px; letter-spacing: 1px; line-height: 1.9; }
+  .card button { margin-top: 16px; border: none; background: #00a884; color: #fff;
+                 border-radius: 6px; padding: 9px 18px; font-size: 14px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="me"><span id="me">…</span><small id="connection">connecting…</small></div>
+    <div id="notice"></div>
+    <div id="contacts"></div>
+  </aside>
+
+  <main>
+    <header id="header" class="hidden">
+      <div class="avatar" id="avatar">?</div>
+      <div class="who">
+        <div class="name" id="peer">…</div>
+        <div class="status" id="status"></div>
+      </div>
+      <button class="code-btn" id="codeBtn">Security code</button>
+    </header>
+    <div id="messages"></div>
+    <footer id="footer" class="hidden">
+      <input id="text" placeholder="Type a message" autocomplete="off">
+      <button id="send" title="Send">➤</button>
+    </footer>
+  </main>
+</div>
+
+<div class="modal" id="modal">
+  <div class="card">
+    <h3>Security code</h3>
+    <p>Both of you should see the same 60 digits. If they match, nobody is in the middle.</p>
+    <div class="digits" id="digits">…</div>
+    <button id="closeModal">Close</button>
+  </div>
+</div>
+
+<script>
+// the token in the URL proves this page was opened by our own app
+const token = new URLSearchParams(location.search).get("t") || "";
+const api = (path, extra = "") => path + "?t=" + encodeURIComponent(token) + extra;
+const $ = id => document.getElementById(id);
+
+let state = null;
+let selected = null;        // the contact whose conversation is open
+const seen = {};            // contact -> number of their messages already looked at (for unread badges)
+let lastDrawn = "";
+
+async function poll() {
+  try {
+    const response = await fetch(api("/state"));
+    if (!response.ok) throw new Error(response.status);
+    const text = await response.text();
+    if (text + selected !== lastDrawn) { lastDrawn = text + selected; state = JSON.parse(text); draw(); }
+  } catch (e) {
+    $("connection").textContent = "app not reachable";
+  }
+}
+
+function avatar(name) {
+  const el = document.createElement("div");
+  el.className = "avatar";
+  el.textContent = name.charAt(0).toUpperCase();
+  return el;
+}
+
+function presence(contact) {
+  return contact.online ? "online" : contact.last_seen ? "last seen " + contact.last_seen : "offline";
+}
+
+function draw() {
+  document.title = state.user + " · chat";
+  $("me").textContent = state.user;
+  $("connection").textContent = state.connection;
+  $("notice").style.display = state.notice ? "block" : "none";
+  $("notice").textContent = state.notice || "";
+
+  // contact list: everyone registered, plus anyone who has written to us
+  const names = Object.keys(state.contacts).sort();
+  if (selected) seen[selected] = (state.chats[selected] || []).length;
+  const list = $("contacts");
+  list.replaceChildren();
+  if (!names.length) {
+    list.innerHTML = '<div class="empty">No other users yet. They appear here once they start their app.</div>';
+  }
+  for (const name of names) {
+    const contact = state.contacts[name];
+    const row = document.createElement("div");
+    row.className = "contact" + (name === selected ? " active" : "");
+    const pic = avatar(name);
+    if (contact.online) { const dot = document.createElement("span"); dot.className = "dot"; pic.append(dot); }
+    const who = document.createElement("div");
+    who.className = "who";
+    who.innerHTML = '<div class="name"></div><div class="sub"></div>';
+    who.firstChild.textContent = name;
+    who.lastChild.textContent = presence(contact);
+    row.append(pic, who);
+    const unread = (state.chats[name] || []).length - (seen[name] || 0);
+    if (unread > 0 && name !== selected) {
+      const badge = document.createElement("span"); badge.className = "badge"; badge.textContent = unread; row.append(badge);
+    }
+    row.onclick = () => { selected = name; lastDrawn = ""; draw(); $("text").focus(); };
+    list.append(row);
+  }
+
+  // the open conversation
+  $("header").classList.toggle("hidden", !selected);
+  $("footer").classList.toggle("hidden", !selected);
+  const messagesEl = $("messages");
+  if (!selected) { messagesEl.replaceChildren(); return; }
+  $("peer").textContent = selected;
+  $("avatar").textContent = selected.charAt(0).toUpperCase();
+  $("status").textContent = presence(state.contacts[selected] || {});
+
+  const atBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 60;
+  messagesEl.replaceChildren();
+  for (const message of state.chats[selected] || []) {
+    if (message.system) {
+      const note = document.createElement("div");
+      note.className = "system";
+      note.textContent = message.text;                 // textContent: no HTML injection
+      messagesEl.append(note);
+      continue;
+    }
+    const row = document.createElement("div");
+    row.className = "row " + (message.mine ? "mine" : "theirs");
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
+    bubble.textContent = message.text;
+    const meta = document.createElement("span");
+    meta.className = "meta";
+    meta.textContent = message.time + (message.mine ? " " + message.ticks : "");
+    bubble.append(meta);
+    row.append(bubble);
+    messagesEl.append(row);
+  }
+  if (atBottom) messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+async function send() {
+  const box = $("text");
+  const text = box.value.trim();
+  if (!text || !selected) return;
+  box.value = "";
+  await fetch(api("/send"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ to: selected, text })
+  });
+  poll();
+}
+
+$("send").onclick = send;
+$("text").addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+
+$("codeBtn").onclick = async () => {
+  const { code } = await (await fetch(api("/code", "&peer=" + encodeURIComponent(selected)))).json();
+  $("digits").textContent = code || "no keys yet — send a message first";
+  $("modal").classList.add("show");
+};
+$("closeModal").onclick = () => $("modal").classList.remove("show");
+
+setInterval(poll, 400);
+poll();
+</script>
+</body>
+</html>

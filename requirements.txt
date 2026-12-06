@@ -1,0 +1,3 @@
+cryptography>=42   # X.509 certificates for TLS only (make_certs.py, tls_channel.py)
+kyber-py>=1.2      # ML-KEM-768, the post-quantum KEM (primitives/mlkem.py)
+dilithium-py>=1.1  # ML-DSA-65, the post-quantum signature (primitives/mldsa.py)

@@ -1,0 +1,16 @@
+# private keys and certificates - regenerate with: python3 make_certs.py
+certs/
+# per-user Signal state: identity keys, prekeys, ratchet state (plaintext)
+data/
+__pycache__/
+*.pyc
+*.tmp
+.DS_Store
+# explainer video (large binary, not part of the code)
+*.mp4
+# Git Bash crash dumps (Windows)
+bash.exe.stackdump
+*.stackdump
+# personal notes / speaker scripts - only the README is part of the repo
+*.md
+!README.md
