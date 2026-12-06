@@ -70,10 +70,16 @@ class IdentityKeys:
     plus an ML-DSA-65 key so the signatures stay unforgeable against a quantum computer."""
 
     def __init__(self, sign_private=None, dh_private=None, pq_sign_public=None, pq_sign_private=None):
-        self.sign_private = sign_private or new_private_key()
-        self.dh_private = dh_private or new_private_key()
-        if pq_sign_private is None:
+        # Only a missing key (None) is generated. Anything passed in is kept or rejected, never replaced:
+        # silently swapping a stored key for a fresh one would change the user's identity.
+        self.sign_private = new_private_key() if sign_private is None else sign_private
+        self.dh_private = new_private_key() if dh_private is None else dh_private
+        if pq_sign_public is None and pq_sign_private is None:
             pq_sign_public, pq_sign_private = mldsa.keygen()
+        elif pq_sign_public is None or pq_sign_private is None:
+            raise ValueError("ML-DSA identity key needs both its public and private half")
+        else:
+            mldsa.check_keypair(pq_sign_public, pq_sign_private)  # sizes + private key belongs to public key
         self.pq_sign_public, self.pq_sign_private = pq_sign_public, pq_sign_private
         # Ed25519 public (32) || X25519 public (32) || ML-DSA-65 public (1952), see layout above
         self.public = ed25519_public(self.sign_private) + x25519_public(self.dh_private) + self.pq_sign_public
@@ -92,7 +98,21 @@ class IdentityKeys:
 
     @classmethod
     def from_dict(cls, d):
-        return cls(b64d(d["sign"]), b64d(d["dh"]), b64d(d["pq_sign_public"]), b64d(d["pq_sign_private"]))
+        """Loads a stored identity. Raises ValueError if any part is missing, malformed or does not match;
+        it never falls back to a new identity, so the user's existing keys are never silently replaced."""
+        sizes = {"sign": 32, "dh": 32,
+                 "pq_sign_public": mldsa.PUBLIC_KEY_SIZE, "pq_sign_private": mldsa.PRIVATE_KEY_SIZE}
+        keys = {}
+        for name, size in sizes.items():
+            if not isinstance(d.get(name), str):
+                raise ValueError(f"stored identity key is missing '{name}'")
+            try:
+                keys[name] = b64decode(d[name], validate=True)  # strict: stray characters are an error
+            except ValueError:
+                raise ValueError(f"stored identity key '{name}' is not valid base64") from None
+            if len(keys[name]) != size:
+                raise ValueError(f"stored identity key '{name}' has the wrong length")
+        return cls(keys["sign"], keys["dh"], keys["pq_sign_public"], keys["pq_sign_private"])
 
 
 class SignedPreKey:
