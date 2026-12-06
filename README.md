@@ -291,8 +291,8 @@ python -m unittest tests.test_signal       # PQXDH, hybrid signatures, ratchet, 
 |--------|------|------------|
 | **Anand** | Client | `app/chat_app.py`, `app/ui/index.html`, `run.py` |
 | **Mohit** | Server | `network/server.py`, `network/tls_channel.py`, `network/make_certs.py` |
-| **Aniket** | Hashing | `primitives/hashing.py`, `protocol/safety_number.py` |
-| **Kanika** | Keys and Handshake | `protocol/keys.py`, `protocol/x3dh.py`, `primitives/curve25519.py`, `primitives/mlkem.py`, `primitives/mldsa.py` |
+| **Aniket** | Hashing | `primitives/hashing.py` |
+| **Kanika** | Keys and Handshake | `protocol/keys.py`, `protocol/x3dh.py`, `primitives/curve25519.py`, `primitives/mlkem.py`, `primitives/mldsa.py`, `protocol/safety_number.py`|
 | **Kiran** | Encryption | `protocol/ratchet.py`, `primitives/aes.py` |
 
 - **Anand — Client.** Built the chat application: `ChatCore`, which runs the TLS connection and the
